@@ -1,0 +1,12 @@
+{
+  "numero": 6868,
+  "dataApuracao": "2025-11-01",
+  "listaDezenas": ["07","18","37","50","74"],
+  "valorArrecadado": 22350003.0,
+  "acumulado": false,
+  "listaRateioPremio": [
+    {"descricaoFaixa":"Quina","numeroDeGanhadores":1,"valorPremio":10234567.89},
+    {"descricaoFaixa":"Quadra","numeroDeGanhadores":77,"valorPremio":9456.12},
+    {"descricaoFaixa":"Terno","numeroDeGanhadores":5192,"valorPremio":123.45}
+  ]
+}

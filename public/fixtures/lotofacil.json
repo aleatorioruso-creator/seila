@@ -1,0 +1,11 @@
+{
+  "numero": 3503,
+  "dataApuracao": "2025-10-03",
+  "listaDezenas": ["01","02","03","06","08","09","10","12","14","16","17","19","21","22","24"],
+  "valorArrecadado": 22018409.0,
+  "acumulado": false,
+  "listaRateioPremio": [
+    {"descricaoFaixa":"15 acertos","numeroDeGanhadores":2,"valorPremio":1390000},
+    {"descricaoFaixa":"14 acertos","numeroDeGanhadores":215,"valorPremio":1890}
+  ]
+}
