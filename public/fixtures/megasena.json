@@ -1,0 +1,14 @@
+{
+  "numero": 2811,
+  "dataApuracao": "2025-01-04",
+  "listaDezenas": ["04","09","24","38","43","46"],
+  "valorArrecadado": 35323350.0,
+  "acumulado": true,
+  "listaRateioPremio": [
+    {"descricaoFaixa":"Sena","numeroDeGanhadores":0,"valorPremio":0},
+    {"descricaoFaixa":"Quina","numeroDeGanhadores":104,"valorPremio":39586.34},
+    {"descricaoFaixa":"Quadra","numeroDeGanhadores":6878,"valorPremio":925.16}
+  ],
+  "dataProximoConcurso": "2025-01-07",
+  "valorEstimadoProximoConcurso": 75000000
+}
