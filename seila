@@ -1,0 +1,772 @@
+# === README.md ===
+
+## Loterias BR — MVP
+Um MVP minimalista e bonito para exibir **resultados das loterias brasileiras** (CAIXA) com **UI em Next.js + Tailwind** e **provider pluggável** (mock por padrão; você troca para `caixa` quando quiser). Ideal para abrir no Cursor/VSCode e já rodar.
+
+### 1) Requisitos
+- Node 18+
+- PNPM ou NPM/Yarn (use o que preferir)
+
+### 2) Como usar (5 passos)
+```bash
+# 1) Crie o projeto
+mkdir loterias-br && cd loterias-br
+
+# 2) Salve estes arquivos mantendo a mesma estrutura de pastas
+# (Cole o conteúdo deste documento em arquivos com os nomes indicados)
+
+# 3) Instale deps
+pnpm install    # ou: npm install / yarn
+
+# 4) Rodar em dev
+pnpm dev        # http://localhost:3000
+
+# 5) (Opcional) Usar provider real (CAIXA)
+#   Em dev, se houver erro de certificado, rode com:
+#   NODE_TLS_REJECT_UNAUTHORIZED=0 pnpm dev
+#   e mude PROVIDER=caixa no .env.local
+
+# 6) (Novo) Validar fixtures e provider-mock
+pnpm test
+```
+
+### 3) Providers
+- `mock` (default): usa fixtures locais para você ver a UI funcionando já.
+- `caixa`: usa endpoints JSON do site das Loterias CAIXA (somente server-side). Em produção, **não** use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+
+### 4) Aviso
+Este app **não realiza apostas**. Exibe resultados públicos e informa calendário de sorteios. Verifique termos de uso dos dados oficiais.
+
+### 5) Troubleshooting
+- **SyntaxError ao importar JSON**: normalmente é **JSON inválido** (ex.: vírgula extra). Rode `pnpm test` — os testes agora validam todas as fixtures.
+- **Alias `@/` não resolve**: confirme o `tsconfig.json` com `baseUrl` e `paths` (já incluído).
+
+---
+
+# === package.json ===
+{
+  "name": "loterias-br-mvp",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "clsx": "^2.1.0",
+    "date-fns": "^3.6.0",
+    "date-fns-tz": "^2.0.0",
+    "lucide-react": "^0.468.0",
+    "next": "^14.2.10",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "@types/react": "^18.2.79",
+    "@types/react-dom": "^18.2.25",
+    "autoprefixer": "^10.4.19",
+    "eslint": "^8.57.0",
+    "eslint-config-next": "^14.2.10",
+    "postcss": "^8.4.41",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5.6.3",
+    "vitest": "^1.6.0"
+  }
+}
+
+---
+
+# === next.config.ts ===
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
+  experimental: {
+    serverActions: { allowedOrigins: ["localhost:3000"] }
+  }
+}
+export default nextConfig
+
+---
+
+# === tsconfig.json ===
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "baseUrl": ".",
+    "paths": { "@/*": ["./*"] },
+    "types": ["node", "vitest"]
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules"]
+}
+
+---
+
+# === postcss.config.js ===
+module.exports = {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+}
+
+---
+
+# === tailwind.config.ts ===
+import type { Config } from 'tailwindcss'
+
+export default {
+  content: [
+    './app/**/*.{ts,tsx}',
+    './components/**/*.{ts,tsx}',
+    './lib/**/*.{ts,tsx}'
+  ],
+  theme: {
+    extend: {
+      colors: {
+        bg: '#0b0f14',
+        card: '#11161d',
+        ink: '#e6eef6',
+        mute: '#9fb0c3',
+        brand: {
+          500: '#5de4c7',
+          600: '#43d3b4',
+          700: '#2fb79a'
+        }
+      }
+    },
+  },
+  plugins: [],
+} satisfies Config
+
+---
+
+# === app/globals.css ===
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html, body { height: 100%; }
+body { @apply bg-bg text-ink antialiased; }
+
+.container-max { @apply max-w-4xl mx-auto px-4; }
+.card { @apply bg-card/70 backdrop-blur rounded-2xl shadow-lg p-5 border border-white/5; }
+.badge { @apply inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm bg-white/5 border border-white/10; }
+.pill { @apply inline-flex items-center justify-center rounded-xl px-3 py-2 text-lg font-medium bg-white/5 border border-white/10; }
+.skeleton { @apply animate-pulse bg-white/5 rounded-lg; height: 1.25rem; }
+
+---
+
+# === app/layout.tsx ===
+import './globals.css'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = {
+  title: 'Loterias BR — MVP',
+  description: 'Resultados das loterias brasileiras com UI minimalista',
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="pt-BR">
+      <body>
+        <div className="container-max py-6">
+          <header className="flex items-center justify-between mb-6">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">Loterias BR</h1>
+              <p className="text-mute text-sm">Resultados oficiais • Não realizamos apostas</p>
+            </div>
+            <a
+              href="https://github.com/"
+              target="_blank"
+              className="badge hover:bg-white/10"
+            >
+              <span>⭐</span> <span>Dar estrela</span>
+            </a>
+          </header>
+          {children}
+          <footer className="mt-10 text-xs text-mute">© {new Date().getFullYear()} Loterias BR • Fontes: CAIXA (dados públicos). App informativo.</footer>
+        </div>
+      </body>
+    </html>
+  )
+}
+
+---
+
+# === app/page.tsx ===
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, Clock, RefreshCw, Upload, Trophy } from 'lucide-react'
+import { MODALITIES, Modality, modalityLabel } from '@/lib/modalities'
+import { formatResult, NormalizedResult } from '@/lib/types'
+import { getSchedule } from '@/lib/schedule'
+
+export default function HomePage() {
+  const [modality, setModality] = useState<Modality>('megasena')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<NormalizedResult | null>(null)
+
+  const schedule = useMemo(() => getSchedule(modality), [modality])
+
+  async function fetchLatest() {
+    setLoading(true); setError(null)
+    try {
+      const res = await fetch(`/api/results?modality=${modality}`)
+      if (!res.ok) throw new Error(`Erro ${res.status}`)
+      const data: NormalizedResult = await res.json()
+      setResult(data)
+    } catch (e: any) {
+      setError(e.message || 'Falha ao buscar resultados')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { fetchLatest() }, [modality])
+
+  const f = result ? formatResult(result) : null
+
+  return (
+    <main className="space-y-6">
+      <section className="card flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="text-sm text-mute">Modalidade</label>
+          <div className="flex flex-wrap gap-2">
+            {MODALITIES.map(m => (
+              <button key={m}
+                onClick={() => setModality(m)}
+                className={`badge ${m===modality ? 'ring-2 ring-brand-600 bg-white/10' : 'hover:bg-white/10'}`}
+                aria-pressed={m===modality}
+              >{modalityLabel(m)}</button>
+            ))}
+          </div>
+          <div className="ms-auto flex items-center gap-2">
+            <button onClick={fetchLatest} className="badge hover:bg-white/10" title="Atualizar">
+              <RefreshCw size={16}/> Atualizar
+            </button>
+            <a
+              className="badge hover:bg-white/10"
+              href={`/api/results/export?modality=${modality}`}
+              title="Exportar JSON"
+            >
+              <Upload size={16}/> Exportar
+            </a>
+          </div>
+        </div>
+
+        {loading && (
+          <div className="grid grid-cols-2 gap-3">
+            {Array.from({ length: 6 }).map((_,i) => <div key={i} className="skeleton" />)}
+          </div>
+        )}
+
+        {error && (
+          <p className="text-red-400 text-sm">{error}</p>
+        )}
+
+        {!loading && !error && result && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="badge"><Trophy size={16}/>Concurso {f?.numero}</span>
+              <span className="badge"><CalendarDays size={16}/>{f?.data}</span>
+              {f?.arrecadacao && (
+                <span className="badge">Arrecadação: {f.arrecadacao}</span>
+              )}
+              {typeof f?.acumulou !== 'undefined' && (
+                <span className="badge">{f.acumulou ? 'Acumulou' : 'Teve ganhador'}</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {f?.dezenas?.map((d, i) => (
+                <div key={i} className="pill">{d}</div>
+              ))}
+            </div>
+
+            {f?.premiacao?.length ? (
+              <div className="grid md:grid-cols-3 gap-3">
+                {f.premiacao.map((p, i) => (
+                  <div key={i} className="card">
+                    <div className="text-sm text-mute">{p.faixa}</div>
+                    <div className="text-xl font-semibold">{p.valor}</div>
+                    <div className="text-xs text-mute">{p.ganhadores} ganhadores</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="card flex items-center gap-3">
+              <Clock size={18}/>
+              <div className="text-sm">
+                <div className="text-mute">Próximo sorteio (padrão)</div>
+                <div className="font-medium">{schedule.days.join(' • ')} às {schedule.time} — Brasília</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+    </main>
+  )
+}
+
+---
+
+# === app/api/results/route.ts ===
+import { NextRequest, NextResponse } from 'next/server'
+import { getProvider } from '@/lib/providers'
+import { ModalitySchema } from '@/lib/modalities'
+
+export async function GET(req: NextRequest) {
+  const modalityParam = req.nextUrl.searchParams.get('modality') || 'megasena'
+  const parse = ModalitySchema.safeParse(modalityParam)
+  if (!parse.success) return NextResponse.json({ error: 'modalidade inválida' }, { status: 400 })
+
+  const provider = getProvider()
+  const data = await provider.getLatest(parse.data)
+  return NextResponse.json(data)
+}
+
+---
+
+# === app/api/results/export/route.ts ===
+import { NextRequest, NextResponse } from 'next/server'
+import { getProvider } from '@/lib/providers'
+import { ModalitySchema } from '@/lib/modalities'
+
+export async function GET(req: NextRequest) {
+  const modalityParam = req.nextUrl.searchParams.get('modality') || 'megasena'
+  const parse = ModalitySchema.safeParse(modalityParam)
+  if (!parse.success) return NextResponse.json({ error: 'modalidade inválida' }, { status: 400 })
+
+  const provider = getProvider()
+  const data = await provider.getLatest(parse.data)
+  return new NextResponse(JSON.stringify(data, null, 2), {
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Disposition': `attachment; filename="${parse.data}-latest.json"`
+    }
+  })
+}
+
+---
+
+# === lib/types.ts ===
+export type NormalizedResult = {
+  modalidade: string
+  concurso: number
+  dataApuracao: string
+  dezenas: string[]
+  arrecadacao?: number | null
+  acumulou?: boolean | null
+  premiacao?: Array<{ faixa: string; ganhadores: number; valor: number }>
+  proximoConcurso?: { data?: string | null; estimativa?: number | null }
+}
+
+export function brl(n?: number | null) {
+  if (typeof n !== 'number') return null
+  return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+export function formatResult(r: NormalizedResult) {
+  const dt = new Date(r.dataApuracao)
+  const data = isNaN(dt.getTime()) ? r.dataApuracao : dt.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+  return {
+    numero: r.concurso,
+    data,
+    dezenas: r.dezenas,
+    arrecadacao: brl(r.arrecadacao ?? undefined),
+    acumulou: r.acumulou,
+    premiacao: r.premiacao?.map(p => ({ ...p, valor: brl(p.valor) }))
+  }
+}
+
+---
+
+# === lib/modalities.ts ===
+import { z } from 'zod'
+
+export const MODALITIES = [
+  'megasena','quina','lotofacil','lotomania','duplasena','timemania','diadesorte','supersete','maismilionaria','federal','loteca'
+] as const
+
+export type Modality = typeof MODALITIES[number]
+export const ModalitySchema = z.enum(MODALITIES)
+
+export function modalityLabel(m: Modality) {
+  const map: Record<Modality,string> = {
+    megasena:'Mega-Sena', quina:'Quina', lotofacil:'Lotofácil', lotomania:'Lotomania', duplasena:'Dupla Sena', timemania:'Timemania', diadesorte:'Dia de Sorte', supersete:'Super Sete', maismilionaria:'+Milionária', federal:'Loteria Federal', loteca:'Loteca'
+  }
+  return map[m]
+}
+
+---
+
+# === lib/schedule.ts ===
+import type { Modality } from './modalities'
+
+// Padrões atuais (ajuste facilmente aqui)
+const DATA: Record<Modality, { days: string[]; time: string }> = {
+  megasena:     { days: ['Ter','Qui','Sáb'], time: '21:00' },
+  quina:        { days: ['Seg','Ter','Qua','Qui','Sex','Sáb'], time: '21:00' },
+  duplasena:    { days: ['Seg','Qua','Sex'], time: '21:00' },
+  lotofacil:    { days: ['Seg','Ter','Qua','Qui','Sex','Sáb'], time: '21:00' },
+  lotomania:    { days: ['Seg','Qua','Sex'], time: '21:00' },
+  timemania:    { days: ['Ter','Qui','Sáb'], time: '21:00' },
+  diadesorte:   { days: ['Ter','Qui','Sáb'], time: '21:00' },
+  supersete:    { days: ['Seg','Qua','Sex'], time: '21:00' },
+  maismilionaria:{ days: ['Qua','Sáb'], time: '21:00' },
+  federal:      { days: ['Qua','Sáb'], time: '20:00' },
+  loteca:       { days: ['Seg'], time: '21:00' },
+}
+
+export const getSchedule = (m: Modality) => DATA[m]
+
+---
+
+# === lib/providers/index.ts ===
+import type { Modality } from '@/lib/modalities'
+import type { NormalizedResult } from '@/lib/types'
+import { caixaProvider } from './provider-caixa'
+import { mockProvider } from './provider-mock'
+
+export interface Provider {
+  getLatest: (m: Modality) => Promise<NormalizedResult>
+}
+
+function pickProvider(): Provider {
+  const p = process.env.PROVIDER?.toLowerCase() || 'mock'
+  if (p === 'caixa') return caixaProvider
+  return mockProvider
+}
+
+export const getProvider = pickProvider
+
+---
+
+# === lib/providers/provider-caixa.ts ===
+import type { Provider } from '.'
+import type { Modality } from '@/lib/modalities'
+import type { NormalizedResult } from '@/lib/types'
+
+const endpoints: Record<Modality,string> = {
+  megasena: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/megasena',
+  quina: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/quina',
+  lotofacil: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/lotofacil',
+  lotomania: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/lotomania',
+  duplasena: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/duplasena',
+  timemania: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/timemania',
+  diadesorte: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/diadesorte',
+  supersete: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/supersete',
+  maismilionaria: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/maismilionaria',
+  federal: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/federal',
+  loteca: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/loteca'
+}
+
+function toNumber(x: any): number | null {
+  if (x === null || typeof x === 'undefined') return null
+  const n = Number(String(x).replace(/[^0-9.-]/g, ''))
+  return isNaN(n) ? null : n
+}
+
+function normalize(modalidade: Modality, data: any): NormalizedResult {
+  const concurso = data?.numero ?? data?.numeroConcurso ?? data?.concurso ?? 0
+  const dataApuracao = data?.dataApuracao ?? data?.data ?? data?.dtApuracao ?? ''
+  const dezenas: string[] = data?.dezenasSorteadasOrdemSorteio ?? data?.listaDezenas ?? data?.listaDezenasOrdemSorteio ?? []
+  const arrecadacao = toNumber(data?.valorArrecadado ?? data?.arrecadacaoTotal ?? data?.arrecadacao)
+  const acumulou = typeof data?.acumulado === 'boolean' ? data?.acumulado : data?.acumulou
+
+  const premiacao = (data?.listaRateioPremio || data?.premiacao || [])
+    .map((p: any) => ({
+      faixa: p?.descricaoFaixa || p?.faixa || 'Faixa',
+      ganhadores: Number(p?.numeroDeGanhadores ?? p?.ganhadores ?? 0),
+      valor: toNumber(p?.valorPremio ?? p?.valor ?? 0) || 0
+    }))
+
+  const proximoConcurso = {
+    data: data?.dataProximoConcurso ?? data?.proximoConcurso ?? null,
+    estimativa: toNumber(data?.valorEstimadoProximoConcurso)
+  }
+
+  return { modalidade, concurso, dataApuracao, dezenas, arrecadacao, acumulou, premiacao, proximoConcurso }
+}
+
+export const caixaProvider: Provider = {
+  async getLatest(modality) {
+    const url = endpoints[modality]
+    const res = await fetch(url, { cache: 'no-store' })
+    if (!res.ok) throw new Error(`Falha CAIXA: ${res.status}`)
+    const json = await res.json()
+    // Alguns endpoints retornam o objeto direto; outros, dentro de { resultado: {...} }
+    const data = json?.resultado ?? json
+    return normalize(modality, data)
+  }
+}
+
+---
+
+# === lib/providers/provider-mock.ts ===
+import type { Provider } from '.'
+import type { Modality } from '@/lib/modalities'
+import type { NormalizedResult } from '@/lib/types'
+import mega from '@/public/fixtures/megasena.json'
+import quina from '@/public/fixtures/quina.json'
+import lotofacil from '@/public/fixtures/lotofacil.json'
+import lotomania from '@/public/fixtures/lotomania.json'
+import duplasena from '@/public/fixtures/duplasena.json'
+import timemania from '@/public/fixtures/timemania.json'
+import diadesorte from '@/public/fixtures/diadesorte.json'
+import supersete from '@/public/fixtures/supersete.json'
+import maismilionaria from '@/public/fixtures/maismilionaria.json'
+import federal from '@/public/fixtures/federal.json'
+import loteca from '@/public/fixtures/loteca.json'
+
+const MAP: Record<Modality, any> = { megasena: mega, quina, lotofacil, lotomania, duplasena, timemania, diadesorte, supersete, maismilionaria, federal, loteca }
+
+export const mockProvider: Provider = {
+  async getLatest(modality) {
+    const data = MAP[modality]
+    return {
+      modalidade: modality,
+      concurso: data.numero || 9999,
+      dataApuracao: data.dataApuracao || new Date().toISOString(),
+      dezenas: data.listaDezenas || data.dezenasSorteadasOrdemSorteio || [],
+      arrecadacao:  data.valorArrecadado || 25000000,
+      acumulou: data.acumulado ?? false,
+      premiacao: (data.listaRateioPremio || []).map((p: any) => ({ faixa: p.descricaoFaixa, ganhadores: p.numeroDeGanhadores, valor: p.valorPremio })),
+      proximoConcurso: { data: data.dataProximoConcurso, estimativa: data.valorEstimadoProximoConcurso }
+    } satisfies NormalizedResult
+  }
+}
+
+---
+
+# === .env.local (exemplo) ===
+# Provider padrão: mock | caixa
+PROVIDER=mock
+
+---
+
+# === public/fixtures/megasena.json ===
+{
+  "numero": 2811,
+  "dataApuracao": "2025-01-04",
+  "listaDezenas": ["04","09","24","38","43","46"],
+  "valorArrecadado": 35323350.0,
+  "acumulado": true,
+  "listaRateioPremio": [
+    {"descricaoFaixa":"Sena","numeroDeGanhadores":0,"valorPremio":0},
+    {"descricaoFaixa":"Quina","numeroDeGanhadores":104,"valorPremio":39586.34},
+    {"descricaoFaixa":"Quadra","numeroDeGanhadores":6878,"valorPremio":925.16}
+  ],
+  "dataProximoConcurso": "2025-01-07",
+  "valorEstimadoProximoConcurso": 75000000
+}
+
+---
+
+# === public/fixtures/quina.json ===
+{
+  "numero": 6868,
+  "dataApuracao": "2025-11-01",
+  "listaDezenas": ["07","18","37","50","74"],
+  "valorArrecadado": 22350003.0,
+  "acumulado": false,
+  "listaRateioPremio": [
+    {"descricaoFaixa":"Quina","numeroDeGanhadores":1,"valorPremio":10234567.89},
+    {"descricaoFaixa":"Quadra","numeroDeGanhadores":77,"valorPremio":9456.12},
+    {"descricaoFaixa":"Terno","numeroDeGanhadores":5192,"valorPremio":123.45}
+  ]
+}
+
+---
+
+# === public/fixtures/lotofacil.json ===
+{
+  "numero": 3503,
+  "dataApuracao": "2025-10-03",
+  "listaDezenas": ["01","02","03","06","08","09","10","12","14","16","17","19","21","22","24"],
+  "valorArrecadado": 22018409.0,
+  "acumulado": false,
+  "listaRateioPremio": [
+    {"descricaoFaixa":"15 acertos","numeroDeGanhadores":2,"valorPremio":1390000},
+    {"descricaoFaixa":"14 acertos","numeroDeGanhadores":215,"valorPremio":1890}
+  ]
+}
+
+---
+
+# === public/fixtures/lotomania.json ===
+{
+  "numero": 2844,
+  "dataApuracao": "2025-11-03",
+  "listaDezenas": ["01","03","07","12","15","18","21","24","28","31","37","42","44","57","61","66","70","75","88","99"],
+  "valorArrecadado": 6567891.0,
+  "acumulado": true,
+  "listaRateioPremio": []
+}
+
+---
+
+# === public/fixtures/duplasena.json ===
+{
+  "numero": 2881,
+  "dataApuracao": "2025-11-03",
+  "listaDezenas": ["02","10","23","30","45","49"],
+  "valorArrecadado": 1342416.0,
+  "acumulado": false,
+  "listaRateioPremio": []
+}
+
+---
+
+# === public/fixtures/timemania.json ===
+{
+  "numero": 2316,
+  "dataApuracao": "2025-11-04",
+  "listaDezenas": ["03","07","12","18","24","49","71"],
+  "valorArrecadado": 6081722.5,
+  "acumulado": false,
+  "listaRateioPremio": []
+}
+
+---
+
+# === public/fixtures/diadesorte.json ===
+{
+  "numero": 1137,
+  "dataApuracao": "2025-11-04",
+  "listaDezenas": ["01","02","04","05","07","09","10"],
+  "valorArrecadado": 2353570.0,
+  "acumulado": true,
+  "listaRateioPremio": []
+}
+
+---
+
+# === public/fixtures/supersete.json ===
+{
+  "numero": 767,
+  "dataApuracao": "2025-11-03",
+  "listaDezenas": ["1","9","0","7","5","2","0"],
+  "valorArrecadado": 1083945.0,
+  "acumulado": false,
+  "listaRateioPremio": []
+}
+
+---
+
+# === public/fixtures/maismilionaria.json ===
+{
+  "numero": 299,
+  "dataApuracao": "2025-11-01",
+  "listaDezenas": ["03","06","12","25","38","49","2","6"],
+  "valorArrecadado": 5019006.0,
+  "acumulado": true,
+  "listaRateioPremio": []
+}
+
+---
+
+# === public/fixtures/federal.json ===
+{
+  "numero": 5840,
+  "dataApuracao": "2025-11-02",
+  "listaDezenas": ["012345"],
+  "valorArrecadado": 1000000.0,
+  "acumulado": false,
+  "listaRateioPremio": []
+}
+
+---
+
+# === public/fixtures/loteca.json ===
+{
+  "numero": 3200,
+  "dataApuracao": "2025-11-02",
+  "listaDezenas": [],
+  "valorArrecadado": 890000.0,
+  "acumulado": false,
+  "listaRateioPremio": []
+}
+
+---
+
+# === tests/fixtures-json-parse.test.ts ===
+import { describe, it, expect } from 'vitest'
+import mega from '@/public/fixtures/megasena.json'
+import quina from '@/public/fixtures/quina.json'
+import lotofacil from '@/public/fixtures/lotofacil.json'
+import lotomania from '@/public/fixtures/lotomania.json'
+import duplasena from '@/public/fixtures/duplasena.json'
+import timemania from '@/public/fixtures/timemania.json'
+import diadesorte from '@/public/fixtures/diadesorte.json'
+import supersete from '@/public/fixtures/supersete.json'
+import maismilionaria from '@/public/fixtures/maismilionaria.json'
+import federal from '@/public/fixtures/federal.json'
+import loteca from '@/public/fixtures/loteca.json'
+
+const all = { mega, quina, lotofacil, lotomania, duplasena, timemania, diadesorte, supersete, maismilionaria, federal, loteca }
+
+describe('fixtures JSON são válidas e possuem campos mínimos', () => {
+  for (const [name, data] of Object.entries(all)) {
+    it(`${name} carrega e possui numero + dataApuracao`, () => {
+      expect(data).toBeTruthy()
+      expect(typeof data.numero).toBe('number')
+      expect(typeof data.dataApuracao).toBe('string')
+      expect(Array.isArray(data.listaDezenas)).toBe(true)
+      expect(typeof data.acumulado).toBe('boolean')
+      expect(Array.isArray(data.listaRateioPremio)).toBe(true)
+    })
+  }
+})
+
+---
+
+# === tests/provider-mock.test.ts ===
+import { describe, it, expect } from 'vitest'
+import { mockProvider } from '@/lib/providers/provider-mock'
+import { MODALITIES, type Modality } from '@/lib/modalities'
+
+const mods: Modality[] = MODALITIES
+
+describe('mockProvider.getLatest normaliza resultados', () => {
+  for (const m of mods) {
+    it(`normaliza ${m}`, async () => {
+      const r = await mockProvider.getLatest(m)
+      expect(r.modalidade).toBe(m)
+      expect(typeof r.concurso).toBe('number')
+      expect(typeof r.dataApuracao).toBe('string')
+      expect(Array.isArray(r.dezenas)).toBe(true)
+      // campos opcionais não devem explodir o formato
+      if (r.premiacao) {
+        for (const p of r.premiacao) {
+          expect(typeof p.faixa).toBe('string')
+          expect(typeof p.ganhadores).toBe('number')
+          expect(typeof p.valor).toBe('number')
+        }
+      }
+    })
+  }
+})
